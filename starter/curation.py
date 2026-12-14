@@ -1,6 +1,8 @@
 """CP3 · Khử mẫu gần trùng, chống rò rỉ tập kiểm định và tính cỡ mẫu hiệu dụng (ESS)."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 
@@ -10,7 +12,15 @@ def cosine_sim_matrix(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     An toàn với vector không (chia cho max(||v||_2, 1e-12)).
     Ví dụ: A = [[1, 0]], B = [[1, 1], [0, 2]] -> [[0.707107, 0.0]].
     """
-    raise NotImplementedError("TODO CP3: cosine_sim_matrix")
+    A = np.asarray(A, dtype=np.float64)
+    B = np.asarray(B, dtype=np.float64)
+    if A.ndim == 1:
+        A = A.reshape(1, -1)
+    if B.ndim == 1:
+        B = B.reshape(1, -1)
+    na = np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
+    nb = np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-12)
+    return (A / na) @ (B / nb).T
 
 
 def dedup_and_decontaminate(
@@ -32,7 +42,43 @@ def dedup_and_decontaminate(
     Trả về `(final_keep_mask, stats)` với `stats` gồm:
         `candidates_in`, `dropped_val_leak`, `dropped_duplicate`, `kept_final`.
     """
-    raise NotImplementedError("TODO CP3: dedup_and_decontaminate")
+    embs = np.asarray(embs, dtype=np.float64)
+    cand = np.asarray(candidate_mask).astype(bool)
+    n = len(embs)
+    cand_idx = np.where(cand)[0]
+    candidates_in = int(len(cand_idx))
+
+    # Bước 1: chống rò rỉ sang tập kiểm định
+    leak = np.zeros(n, dtype=bool)
+    val_embs = np.asarray(val_embs)
+    if len(val_embs) > 0 and candidates_in > 0:
+        sim_val = cosine_sim_matrix(embs[cand_idx], val_embs)
+        leak[cand_idx] = sim_val.max(axis=1) >= leak_thresh
+    dropped_val_leak = int(leak.sum())
+
+    # Bước 2: khử trùng lặp tham lam (chỉ so với mẫu đã giữ)
+    survivors = cand_idx[~leak[cand_idx]]
+    keep = np.zeros(n, dtype=bool)
+    kept: list[int] = []
+    dropped_duplicate = 0
+    if len(survivors) > 0:
+        sim = cosine_sim_matrix(embs[survivors], embs[survivors])
+        kept_pos: list[int] = []
+        for j in range(len(survivors)):
+            if kept_pos and float(np.max(sim[j, kept_pos])) >= dup_thresh:
+                dropped_duplicate += 1
+            else:
+                kept_pos.append(j)
+        kept = [int(survivors[j]) for j in kept_pos]
+    if kept:
+        keep[np.array(kept, dtype=int)] = True
+    stats = {
+        "candidates_in": candidates_in,
+        "dropped_val_leak": int(dropped_val_leak),
+        "dropped_duplicate": int(dropped_duplicate),
+        "kept_final": int(keep.sum()),
+    }
+    return keep, stats
 
 
 def effective_sample_size(weights: np.ndarray) -> float:
@@ -42,7 +88,16 @@ def effective_sample_size(weights: np.ndarray) -> float:
     tổng số lượt mẫu = 1180, nhưng sum(w^2) = 980 + 2000 = 2980 -> ESS = 1180^2 / 2980 ≈ 467.25.
     Trả về 0.0 nếu mảng rỗng hoặc tổng trọng số <= 0.
     """
-    raise NotImplementedError("TODO CP3: effective_sample_size")
+    w = np.asarray(weights, dtype=np.float64).ravel()
+    if w.size == 0:
+        return 0.0
+    total = float(w.sum())
+    if total <= 0.0:
+        return 0.0
+    denom = float(np.sum(w * w))
+    if denom <= 0.0:
+        return 0.0
+    return float(total * total / denom)
 
 
 def select_informative_budget(
@@ -66,4 +121,33 @@ def select_informative_budget(
            theo `u_i` GIẢM DẦN (hoà thì chỉ số `i` nhỏ hơn đứng trước).
         5. Trả về mảng bool `selected_mask` dài bằng `len(labels)`.
     """
-    raise NotImplementedError("TODO CP3: select_informative_budget")
+    labels = np.asarray(labels)
+    p = np.asarray(v1_probs, dtype=np.float64)
+    keep = np.asarray(keep_mask).astype(bool)
+    n = len(labels)
+    selected = np.zeros(n, dtype=bool)
+    cand = np.where(keep)[0]
+    if len(cand) <= budget_k:
+        selected[cand] = True
+        return selected
+
+    u = 1.0 - np.abs(2.0 * p - 1.0)
+
+    def order(idx: np.ndarray) -> np.ndarray:
+        # u giảm dần, hoà thì chỉ số nhỏ trước
+        if len(idx) == 0:
+            return idx
+        return idx[np.lexsort((idx, -u[idx]))]
+
+    pos = order(cand[labels[cand] == 1])
+    neg = order(cand[labels[cand] == 0])
+    q = int(math.floor(budget_k * min_class_ratio))
+    chosen = list(pos[:q]) + list(neg[:q])
+    chosen_set = set(int(i) for i in chosen)
+    remaining = budget_k - len(chosen_set)
+    if remaining > 0:
+        rest = np.array([i for i in cand if int(i) not in chosen_set], dtype=int)
+        rest = order(rest)
+        chosen_set.update(int(i) for i in rest[:remaining])
+    selected[np.array(sorted(chosen_set), dtype=int)] = True
+    return selected
