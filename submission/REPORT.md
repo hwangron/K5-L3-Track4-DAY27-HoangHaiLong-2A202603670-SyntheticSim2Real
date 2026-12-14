@@ -1,8 +1,8 @@
 # Báo cáo Lab Day 27 · Dữ liệu tổng hợp và Sim-to-Real cho ca hiếm
 
-- **MSHV:** _(điền)_
-- **Họ và tên:** _(điền)_
-- **Lớp (L3/L4):** _(điền)_
+- **MSHV:** 2A202603670
+- **Họ và tên:** Hoàng Hải Long
+- **Lớp (L3/L4):** L3
 
 ## 1. Dự đoán
 
@@ -18,36 +18,59 @@
 
 ## 2. Kiểm toán ban đầu và rò rỉ cảnh (CP1)
 
-- Recall `v1` khi chia đúng theo cảnh (`honest_split`): ban ngày `day_clear` = _(điền)_, đêm mưa `night_rain` = _(điền)_, `macro_recall` = _(điền)_.
-- Recall `v1` khi chia sai theo khung (`leaky_split`): đêm mưa `night_rain` = _(điền)_, độ thổi phồng `optimism_gap` = _(điền)_.
-- Giải thích ngắn gọn vì sao điểm tổng (`overall`) và bản chia sai theo khung che khuất sự cố đêm mưa (đối chiếu `results/fig_cp1_slices.png`): _(điền)_
+- Recall `v1` khi chia đúng theo cảnh (`honest_split`): ban ngày `day_clear` = 0,944444, đêm mưa `night_rain` = 0,383333, `macro_recall` = 0,815278. (Nguồn: `results/cp1_audit.json` → `honest_split_metrics.per_slice.day_clear.recall`, `.night_rain.recall`, `.macro_recall`.)
+- Recall `v1` khi chia sai theo khung (`leaky_split`): đêm mưa `night_rain` = 0,863636, độ thổi phồng `optimism_gap` = 0,480303. (Nguồn: `cp1_audit.json` → `leaky_split_metrics.per_slice.night_rain.recall`, `night_rain_optimism_gap`; 0,863636 − 0,383333 = 0,480303, khớp với định nghĩa `leaky − honest`.) Kiểm tra rò rỉ: bản chia sai có `shared_scene_count` = 216 cảnh dùng chung, `leaked_val_frames` = 432, `leaked_val_ratio` = 1,0; bản chia đúng và `group_scene_split` đều có `shared_scene_count` = 0 (`leaky_leakage_check`, `honest_leakage_check`, `group_scene_split_check`).
+- Giải thích ngắn gọn vì sao điểm tổng (`overall`) và bản chia sai theo khung che khuất sự cố đêm mưa (đối chiếu `results/fig_cp1_slices.png`): Ở bản chia đúng theo cảnh, `overall.recall` = 0,839869 và `macro_recall` = 0,815278 trông tạm ổn vì ba lát cắt dễ (`day_clear` 0,944444, `day_occluded` 1,0, `night_clear` 0,933333) chiếm phần lớn khung (`night_rain` chỉ 120 trên tổng 612 khung, `honest_split_metrics.overall.count`), nên một lát cắt hiếm kém (0,383333) bị trung bình hoá. Ở bản chia sai theo khung, các khung liền kề cùng một cảnh nằm ở cả train và val (216 cảnh dùng chung, 100 % khung val bị rò rỉ) nên model chỉ cần "nhớ cảnh": `overall.recall` vọt lên 0,972222, `macro_recall` 0,960701 và `night_rain` 0,863636, tức thổi phồng 0,480303. Biểu đồ `fig_cp1_slices.png` cho thấy cột "chia sai theo khung" (cam) của Đêm mưa cao hơn hẳn cột "chia đúng theo cảnh" (xanh, khoảng 38 %), trong khi ba nhóm còn lại gần như bằng nhau. Vì vậy cả điểm tổng lẫn bản chia sai đều không báo được sự cố đêm mưa; phải đo theo lát cắt và chia theo cảnh.
 
 ## 3. Phễu làm sạch dữ liệu AI sinh và cỡ mẫu hiệu dụng (CP2–CP3)
 
 | Giai đoạn | Số mẫu còn lại / bị loại | Nhận xét từ `results/cp2_label_trust.json` & `cp3_curation.json` |
 |---|---|---|
-| Tổng mẫu `gen_pool` ban đầu | _(điền)_ | _(điền)_ |
-| Bị loại do ảo giác thiếu vật / lệch hộp / vật ma | _(điền)_ | Precision mẫu sạch trên tập kiểm tay = _(điền)_ |
-| Bị loại do rò rỉ tập kiểm định & trùng lặp | _(điền)_ | _(điền)_ |
-| Cỡ mẫu hiệu dụng `ESS` khi oversample ×15 | _(điền)_ | So với số lượt danh nghĩa = _(điền)_ |
+| Tổng mẫu `gen_pool` ban đầu | 640 (`cp2_label_trust.json` → `filter_report.total`; `cp3_curation.json` → `funnel.raw_total`) | Sau lọc Label Trust còn `kept` = 440, `retention_rate` = 0,6875 (`filter_report`). |
+| Bị loại do ảo giác thiếu vật / lệch hộp / vật ma | 200 = 66 thiếu vật (`dropped_missing`) + 66 lệch hộp (`dropped_low_iou`) + 68 vật ma (`dropped_ghost`); 640 − 440 = 200 | Precision mẫu sạch trên tập kiểm tay = 1,0 (`human_audit_quality.clean_precision_kept`, trên `kept_in_audit` = 47 mẫu); `dirty_rejection_recall` = 1,0, `residual_noise_rate` = 0,0. Lưu ý: tập kiểm tay chỉ có 47 mẫu giữ lại nên con số này chưa đủ để kết luận mạnh. |
+| Bị loại do rò rỉ tập kiểm định & trùng lặp | 123 = 20 rò rỉ val (`dedup_decontamination.dropped_val_leak`) + 103 trùng lặp (`dropped_duplicate`) (`funnel.dropped_dup_or_leak` = 123) | Từ 440 ứng viên (`candidates_in`) còn `kept_final` = 317 mẫu (`funnel.after_dedup_decontam`); chọn thêm theo ngân sách thông tin còn 140 (`informative_budget_selected`, `funnel.after_informative_budget`). |
+| Cỡ mẫu hiệu dụng `ESS` khi oversample ×15 | 215,274021 (`cp3_curation.json` → `oversample_15x_ess`) | So với số lượt danh nghĩa = 852,0 (`oversample_15x_nominal_samples`), tức ESS chỉ bằng khoảng 0,2527 lần (tính 215,274021 / 852,0); trong khi cùng số lượng 852 mẫu mới độc lập thì ESS = 852,0 (`fresh_equal_count_ess`). |
 
 ## 4. Thu hẹp khoảng cách Sim-to-Real (CP4)
 
-- Tỷ lệ rớt tín hiệu cảm biến ước lượng từ log đêm mưa chưa gán nhãn `dropout_p` = _(điền)_, khoảng cách chuẩn L2 `mean_l2_gap` = _(điền)_.
-- Đối chiếu Recall đêm mưa và ban ngày của 4 cấu hình trong `results/cp4_sim_adapt.json` (`real_only`, `raw_sim`, `wide_dr`, `targeted_dr`): _(điền)_
+- Tỷ lệ rớt tín hiệu cảm biến ước lượng từ log đêm mưa chưa gán nhãn `dropout_p` = 0,258036, khoảng cách chuẩn L2 `mean_l2_gap` = 8,055428 (`cp4_sim_adapt.json` → `gap_stats_summary`). Bước làm sạch pool mô phỏng: `total` = 420, loại 9 mẫu không hữu hạn (`dropped_nonfinite`) và 4 mẫu ngoại lai (`dropped_outlier`), giữ `kept` = 407 (`sim_sanitization`).
+- Đối chiếu Recall đêm mưa và ban ngày của 4 cấu hình trong `results/cp4_sim_adapt.json` (`real_only`, `raw_sim`, `wide_dr`, `targeted_dr`), khoá `ablation.<cấu hình>`:
+
+  | Cấu hình | `night_rain_recall` | `day_clear_recall` | `day_clear_f1` | `macro_recall` |
+  |---|---|---|---|---|
+  | `real_only` | 0,383333 | 0,944444 | 0,955056 | 0,815278 |
+  | `raw_sim` | 0,583333 | 0,494444 | 0,542683 | 0,7125 |
+  | `wide_dr` | 0,666667 | 0,933333 | 0,938547 | 0,866667 |
+  | `targeted_dr` | 0,95 | 0,922222 | 0,919668 | 0,934722 |
+
+  Nhận xét: sim thô (`raw_sim`) tăng đêm mưa lên 0,583333 nhưng làm sập ban ngày (`day_clear_recall` 0,494444, F1 0,542683) vì khoảng cách Sim-to-Real chưa được thu hẹp. `wide_dr` giữ ban ngày gần như nguyên (0,933333) nhưng chỉ nâng đêm mưa lên 0,666667. `targeted_dr` (nhiễu khớp thống kê log thật chưa gán nhãn) cho đêm mưa cao nhất, 0,95, và `macro_recall` cao nhất, 0,934722, với giá ban ngày giảm nhẹ còn 0,922222 (so với `real_only` 0,944444, tức giảm 0,022222 recall; F1 giảm từ 0,955056 xuống 0,919668). Đây là sự đánh đổi cần theo dõi ở bước CP5.
 
 ## 5. Quyết định tỷ lệ trộn, hiệu chuẩn ngưỡng và bàn giao `det-v2` (CP5)
 
-- Tỷ lệ trộn được chọn `α*` = _(điền)_; các tỷ lệ bị loại do vi phạm ngưỡng bảo vệ `day_clear_f1` (`max_day_drop = 4,0 %`): _(điền)_ (nếu không có tỷ lệ nào bị loại, ghi `không có` và đối chiếu thêm `precision` ban ngày trong `candidate_v2.json`).
-- Ngưỡng quyết định tối ưu sau hiệu chuẩn `calibrated_threshold` = _(điền)_ (FPR ban ngày = _(điền)_), sai số hiệu chuẩn `ECE` = _(điền)_.
+- Tỷ lệ trộn được chọn `α*` = 0,3 (`cp5_mixing.json` → `selection.selected_alpha`; cũng là `candidate_v2.json` → `selected_alpha`); các tỷ lệ bị loại do vi phạm ngưỡng bảo vệ `day_clear_f1` (`max_day_drop = 4,0 %`): 0,45, 0,65 và 0,85 (`selection.rejected_alphas`). Mức tối thiểu cho phép `min_allowed_day_clear_f1` = 0,915056 (= `baseline_day_clear_f1` 0,955056 − 0,04); `day_clear_f1` của ba tỷ lệ bị loại lần lượt là 0,906593, 0,868852, 0,826667 (`sweep`), đều thấp hơn mức này. Tỷ lệ hợp lệ là 0,0, 0,1, 0,2, 0,3 (`eligible_alphas`); trong đó 0,3 có `night_rain_recall` cao nhất (0,966667) với `day_clear_f1` = 0,916667 (chỉ cao hơn mức sàn 0,001611).
+- Ngưỡng quyết định tối ưu sau hiệu chuẩn `calibrated_threshold` = 0,75 (FPR ban ngày = 0,038889), sai số hiệu chuẩn `ECE` = 0,026231 (`cp5_mixing.json` → `calibrated_threshold.threshold`, `.day_clear_fpr`, `selected_ece`; `v1` tại `α = 0` có ECE 0,041468). Tại ngưỡng 0,75 thì đêm mưa có F1 = 0,909091 và recall = 0,833333 (`calibrated_threshold.night_rain_f1`, `.night_rain_recall`).
 - So sánh ở cùng ngân sách huấn luyện trên tập kiểm định thật (`results/cp5_mixing.json`):
-  - `v1` (`α = 0`): đêm mưa = _(điền)_, F1 ban ngày = _(điền)_.
-  - Trộn bừa chưa lọc (`α = 0,30`): đêm mưa = _(điền)_, F1 ban ngày = _(điền)_.
-  - `det-v2` đã lọc + Targeted DR tại `α*`: đêm mưa = _(điền)_, F1 ban ngày = _(điền)_.
-- Vì sao đường chấm trên tập kiểm tra có lẫn ảnh sinh (`corrupted_synth_test_recall` trong `fig_cp5_mixing.png`) lại dẫn tới quyết định sai nếu dùng làm thước đo phát hành? _(điền)_
-- Bốn lỗi cài sẵn `B1`, `B2`, `B3`, `B4` đã tìm thấy ở đâu và gây hậu quả gì nếu không sửa? _(điền)_
+  - `v1` (`α = 0`): đêm mưa = 0,383333, F1 ban ngày = 0,955056 (`sweep[α=0.0]`).
+  - Trộn bừa chưa lọc (`α = 0,30`): đêm mưa = 0,55, F1 ban ngày = 0,694444 (`baselines_same_budget.unfiltered_raw_synth_alpha_0.30`). Để tham chiếu, oversample ×15 dữ liệu thật: đêm mưa 0,583333, F1 ban ngày 0,947075 (`real_oversample_15x`).
+  - `det-v2` đã lọc + Targeted DR tại `α*`: đêm mưa = 0,966667, F1 ban ngày = 0,916667 (`sweep[α=0.3]`, ngưỡng mặc định của lượt quét). Sau khi áp ngưỡng hiệu chuẩn 0,75, `candidate_v2.json` → `val_per_slice.night_rain` cho recall 0,833333 / F1 0,909091 (precision 1,0) và `val_per_slice.day_clear` cho recall 0,861111 / F1 0,906433.
+  - Lưu ý trung thực: F1 ban ngày của `candidate_v2` sau hiệu chuẩn (0,906433) thấp hơn mức sàn 0,915056 của ngưỡng bảo vệ (thấp hơn `v1` 0,048623), và `night_clear` có recall 0,7 (`val_per_slice.night_clear`) so với 0,933333 của `v1` ở `cp1_audit.json`; ngưỡng bảo vệ chỉ được kiểm tra ở lượt quét `α`, chưa kiểm tra lại sau bước đổi ngưỡng. Cần kiểm tra ở Buổi 13 (xem mục 6).
+- Vì sao đường chấm trên tập kiểm tra có lẫn ảnh sinh (`corrupted_synth_test_recall` trong `fig_cp5_mixing.png`) lại dẫn tới quyết định sai nếu dùng làm thước đo phát hành? Đường này gần như tăng đơn điệu theo `α`: 0,533333 (α=0) → 0,846667 → 0,9 → 0,913333 → 0,94 → 0,946667 → 0,96 (α=0,85), tức luôn "khen" việc trộn thêm dữ liệu sinh, vì tập kiểm tra chứa chính loại ảnh sinh/nhiễu mà model được học thêm, nên đo mức quen artefact sinh chứ không đo năng lực trên cảnh thật. Nếu lấy nó làm thước đo, α tốt nhất sẽ là 0,85 (0,96), đúng tỷ lệ mà `day_clear_f1` thật rơi xuống 0,826667 (giảm 0,128389 so với `v1`) và `day_clear_recall` còn 0,861111 (so với 0,944444), tức quên nhóm ban ngày; nó cũng không phản ánh sự giảm này vì không đo ban ngày thật. Biểu đồ bên phải của `fig_cp5_mixing.png` (recall ban ngày so với ngưỡng bảo vệ) mới là tín hiệu cảnh báo đúng. Thêm nữa, số đo trên tập có lẫn ảnh sinh lệch so với đêm mưa thật ở nhiều `α` (ví dụ α=0,1: 0,846667 so với 0,816667; α=0,2: 0,9 so với 0,95).
+- Bốn lỗi cài sẵn `B1`, `B2`, `B3`, `B4` đã tìm thấy ở đâu và gây hậu quả gì nếu không sửa? (nguồn mô tả lỗi: `handoff/t4d27-synthetic-sim2real/01`, `04`, `10`, `13-lab-coder-result.md`, được reviewer xác nhận ở `02`, `05`, `11`, `14`; `evaluate.py` mục R6 đều ĐẠT, ghi trong `18-lab-runner-result.md`):
+  - `B1` (`starter/audit.py`, hàm tính `optimism_gap`): sai dấu, trả `honest − leaky`. Đã sửa thành `leaky − honest` (ví dụ 0,42 và 0,68 cho +0,26). Nếu không sửa, độ thổi phồng do rò rỉ cảnh sẽ ra số âm (khoảng −0,480303 thay vì +0,480303 ở `cp1_audit.json`), làm báo cáo hiểu nhầm là bản chia sai "bi quan" và che mất rò rỉ. `evaluate.py` R6.B1: gap = (+0,320, −0,050).
+  - `B2` (`starter/label_trust.py`, hàm `box_area`): hộp ngược (x2<x1 và y2<y1) cho tích hai số âm nên ra diện tích dương. Sửa bằng cách chặn chiều rộng và chiều cao về >= 0 từng cạnh (hộp ngược hoặc `[-1,-1,-1,-1]` cho 0,0). Nếu không sửa, IoU của hộp ngược có thể sai, nên bộ lọc Label Trust có thể giữ nhầm hộp lệch/vật ma (suy luận từ mô tả lỗi, không có số đo riêng trong `results/`). `evaluate.py` R6.B2: area = [80,0, 0,0, 0,0].
+  - `B3` (`starter/sim_adapt.py`, hàm `channel_mean_std`): dùng `X.mean()`/`X.std()` toàn cục rồi lặp cho mọi kênh. Sửa thành `X.mean(axis=0)` và `np.maximum(X.std(axis=0), 1e-6)`. Nếu không sửa, thống kê theo từng kênh bị san phẳng, nên `estimate_real_gap` (`dropout_p`, `mean_l2_gap`) và nhiễu của Targeted DR không khớp log đêm mưa thật, làm giảm lợi ích Sim-to-Real (suy luận từ mô tả lỗi). `evaluate.py` R6.B3: mean = [2,0, 20,0, −4,0].
+  - `B4` (`starter/mixing.py`, hàm `expected_calibration_error`): lấy `np.mean` đều qua các bin thay vì trung bình có trọng số `(n_b/N)·|acc − conf|`. Sửa đúng theo trọng số. Nếu không sửa, bin ít mẫu có trọng số bằng bin đông mẫu nên ECE sai, và các cột `ece`/`selected_ece` (0,026231) trong `cp5_mixing.json`, `candidate_v2.json` không đáng tin khi quyết định phát hành. `evaluate.py` R6.B4: ECE = 0,2300 (khớp giá trị kiểm tra).
 
 ## 6. Đối chiếu dự đoán và đề xuất cho Buổi 13
 
-- Đối chiếu 5 dự đoán ở mục 1 với kết quả sau khi chạy `python run.py all` (dự đoán nào đúng, nào lệch, và vì sao, dựa trên số đo từ dữ liệu `MSHV` của bạn): _(điền)_
-- Đề xuất bước kiểm định tiếp theo ở Buổi 13 (Day 28) trước khi phát hành `det-v2`: _(điền)_
+- Đối chiếu 5 dự đoán ở mục 1 với kết quả sau khi chạy `python run.py all` (dự đoán nào đúng, nào lệch, và vì sao, dựa trên số đo từ dữ liệu `MSHV` của bạn):
+  1. **Đúng.** Dự đoán chia theo khung làm Recall đêm mưa tăng ảo. Đo được: chia sai theo khung cho 0,863636, chia đúng theo cảnh 0,383333, `optimism_gap` = 0,480303; 216 cảnh dùng chung, 432 khung val bị rò rỉ (`cp1_audit.json`). Độ lớn thổi phồng (gần 48 điểm %) lớn hơn tôi dự đoán định tính.
+  2. **Đúng một phần, lệch về độ lớn.** Dự đoán "Recall đêm mưa tăng rất ít hoặc còn giảm, ban ngày giảm nhẹ". Đo được với trộn chưa lọc `α = 0,30`: đêm mưa tăng từ 0,383333 lên 0,55 (không "rất ít"; tuy vẫn thấp hơn mức 0,966667 của `det-v2` đã lọc, và thấp hơn cả oversample thật ×15 là 0,583333), còn F1 ban ngày giảm rất mạnh từ 0,955056 xuống 0,694444, không phải "giảm nhẹ" (`cp5_mixing.json` → `baselines_same_budget`, `sweep`). Hướng đúng (dữ liệu chưa kiểm chứng gây hại, nhất là cho ban ngày), nhưng tôi đánh giá thấp mức hại do nhãn sai/ảo giác ở ban ngày và đánh giá sai việc đêm mưa vẫn tăng khá.
+  3. **Đúng về hướng, sai về con số.** Dự đoán ESS ≈ 24 so với 360 danh nghĩa. Đo được: ESS = 215,274021 so với 852,0 mẫu danh nghĩa (khoảng 0,2527 lần) (`cp3_curation.json`). Tức lặp lại không cho thông tin tương đương mẫu mới độc lập (ESS thấp hơn nhiều so với 852,0), nhưng các số 24 và 360 chỉ là giả định của tôi về cỡ tập đêm mưa; `results/` không cho biết ESS được tính trên tập nào ngoài hai con số trên, nên tôi không giải thích thêm khác biệt này.
+  4. **Đúng về hướng chính, lệch ở chi tiết.** `targeted_dr` tốt hơn `wide_dr` cho đêm mưa: 0,95 so với 0,666667 (`cp4_sim_adapt.json` → `ablation`). Nhưng dự đoán "nhiễu quá rộng làm giảm cả Recall ban ngày" chỉ đúng nhẹ: `wide_dr` ban ngày 0,933333 (so với `real_only` 0,944444), còn `targeted_dr` lại thấp hơn ở ban ngày (0,922222). Người làm giảm ban ngày mạnh nhất là `raw_sim` (0,494444), không phải `wide_dr`.
+  5. **Đúng, kèm một chỗ lệch.** Cảnh báo quên nhóm cũ nằm ở Recall/F1 `day_clear`: ở `α = 0,85`, recall giảm từ 0,944444 xuống 0,861111 và F1 từ 0,955056 xuống 0,826667 (giảm 0,128389), vượt xa ngưỡng 2 % tôi dự đoán (và vượt ngưỡng bảo vệ 4,0 %). Dự đoán "ECE tăng" chỉ đúng yếu: ECE tại `α = 0,85` là 0,045838 so với 0,041468 của `v1`, nhưng ECE giảm ở các `α` trung gian (0,026231 tại `α = 0,3`, 0,024881 tại `α = 0,65`) nên không đủ làm tín hiệu cảnh báo (`cp5_mixing.json` → `sweep`).
+- Đề xuất bước kiểm định tiếp theo ở Buổi 13 (Day 28) trước khi phát hành `det-v2`:
+  1. Tách tập kiểm định giữ lại theo cảnh hoàn toàn chưa dùng để chọn `α` và ngưỡng (hiện `α*` và `calibrated_threshold` đều chọn trên cùng `real_val`; theo `handoff/…/16-lab-coder-result.md`, chỉ có 120 khung đêm mưa nên dễ quá khớp, và điểm preview 14,7/15 của BONUS là lạc quan), rồi đo lại recall đêm mưa (0,833333 sau hiệu chuẩn) và `day_clear_f1` (0,906433).
+  2. Chạy lại cổng bảo vệ sau khi đổi ngưỡng cho mọi lát cắt, không chỉ `day_clear` ở lượt quét `α`: `candidate_v2` hiện có `day_clear_f1` 0,906433 (dưới sàn 0,915056), `night_clear` recall 0,7 và `day_occluded` recall 0,944444 (so với 0,933333 và 1,0 của `v1`); nếu không đạt thì cân nhắc ngưỡng hoặc `α` khác (ví dụ ngưỡng thấp hơn 0,75 để đánh đổi FPR).
+  3. Ước lượng khoảng tin cậy (bootstrap theo cảnh) cho recall đêm mưa, F1 ban ngày và ECE; dùng `corrupted_synth_test_recall` chỉ để theo dõi, không làm tiêu chí phát hành.
+  4. Thử nghiệm vòng kín (closed-loop) và cổng phát hành theo `handoff_note` của `candidate_v2.json` (bàn giao sang Lab Day 28), kèm giám sát trôi (drift) của `dropout_p` (hiện 0,258036) trên log đêm mưa mới.
